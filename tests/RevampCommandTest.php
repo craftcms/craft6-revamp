@@ -171,7 +171,7 @@ PHP, file_get_contents("{$this->projectPath}/config/craft/general.php"));
 
         $composerJson = json_decode(file_get_contents("{$this->projectPath}/composer.json"), true);
 
-        self::assertSame('^6.0.0-alpha.1', $composerJson['require']['craftcms/cms']);
+        self::assertSame('^6.0.0-beta.1', $composerJson['require']['craftcms/cms']);
         self::assertSame('*', $composerJson['require']['craftcms/yii2-adapter']);
         self::assertArrayNotHasKey('vlucas/phpdotenv', $composerJson['require']);
         self::assertArrayNotHasKey('config', $composerJson);
@@ -296,7 +296,7 @@ YAML);
         self::assertStringContainsString('Translate the URL rules in config/craft/routes.php into routes/web.php', $display);
         self::assertStringContainsString('Register sanitizers for config/craft/htmlpurifier/Simple.json', $display);
         self::assertStringNotContainsString('htmlpurifier/Default.json', $display);
-        self::assertStringContainsString('Set MAIL_MAILER=smtp in .env and configure the smtp mailer in config/mail.php', $display);
+        self::assertStringContainsString('Otherwise, set MAIL_MAILER=smtp in .env and configure the smtp mailer in config/mail.php', $display);
         self::assertStringContainsString('host: smtp.example.com, port: 587', $display);
         self::assertStringNotContainsString('enableTwigSandbox', file_get_contents("{$this->projectPath}/config/craft/general.php"));
 
@@ -320,7 +320,7 @@ YAML);
             'Remove pathParam',
             'Replace the multi-environment config arrays',
             'restore the Craft 5 project and run php craft entrify',
-            'Set MAIL_MAILER=smtp',
+            'set MAIL_MAILER=smtp',
             'Run composer update',
             'Run artisan key:generate',
             'Run artisan craft:up',
