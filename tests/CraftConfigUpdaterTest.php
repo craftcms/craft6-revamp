@@ -147,6 +147,45 @@ PHP, $contents);
         self::assertFalse((new CraftConfigUpdater('web', 'web'))->hasUnresolvedPaths($contents));
     }
 
+    public function test_it_handles_settings_only_the_yii2_adapter_supports(): void
+    {
+        $updater = new CraftConfigUpdater('web', 'public');
+
+        $contents = <<<'PHP'
+<?php
+
+return GeneralConfig::create()
+    // No longer used
+    ->usePathInfo(true)
+    ->devMode(App::env('DEV_MODE'))
+    ->resourceBasePath('@webroot/cpresources')
+    ->csrfTokenName('CSRF')->securityKey(App::env('KEY'))
+    ->merge([
+        'useIframeResizer' => true,
+        'buildId' => 'abc',
+    ]);
+PHP;
+
+        [$contents, $removed] = $updater->removeSettings($contents);
+
+        self::assertSame(<<<'PHP'
+<?php
+
+return GeneralConfig::create()
+    ->devMode(App::env('DEV_MODE'))
+    ->resourceBasePath('@webroot/cpresources')
+    ->securityKey(App::env('KEY'))
+    ->merge([
+        'buildId' => 'abc',
+    ]);
+PHP, $contents);
+        self::assertSame(['csrfTokenName', 'useIframeResizer', 'usePathInfo'], $removed);
+
+        // Settings that set a value are flagged, not removed
+        self::assertSame(['devMode', 'securityKey'], $updater->movedSettings($contents));
+        self::assertSame(['resourceBasePath', 'buildId'], $updater->adapterSettings($contents));
+    }
+
     public function test_it_finds_settings_that_moved_into_laravel_config(): void
     {
         $contents = <<<'PHP'

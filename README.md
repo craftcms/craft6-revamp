@@ -38,12 +38,12 @@ You will be prompted before the tool takes potentially destructive actions, and 
 
 ### Changes
 
-- **`composer.json`:** requires `craftcms/cms` `^6.0.0-beta.1` and [craftcms/yii2-adapter](https://github.com/craftcms/yii2-adapter), updates `craftcms/generator` to `3.x-dev` if it’s installed, removes [vlucas/phpdotenv](https://github.com/vlucas/phpdotenv), `yiisoft/yii2-shell` (use `artisan tinker` instead), and the `config.platform.php` override, and adds Laravel’s `post-autoload-dump` scripts;
+- **`composer.json`:** requires `craftcms/cms` `^6.0.0-beta.3` and [craftcms/yii2-adapter](https://github.com/craftcms/yii2-adapter), updates `craftcms/generator` to `3.x-dev` if it’s installed, removes [vlucas/phpdotenv](https://github.com/vlucas/phpdotenv), `yiisoft/yii2-shell` (use `artisan tinker` instead), and the `config.platform.php` override, and adds Laravel’s `post-autoload-dump` scripts;
 - **DDEV:** switches the project type to `laravel`, sets PHP 8.5, and updates the docroot when the web root is renamed;
 - **Environment variables:** in `.env`, `.ddev/.env`, `.ddev/.env.web`, and the `.env.example*` files, renames the `CRAFT_DB_*` variables to Laravel’s `DB_*` ones (including `CRAFT_DB_TABLE` and `CRAFT_DB_TABLE_PREFIX` to `DB_TABLE_PREFIX`), `CRAFT_DEV_MODE` to `APP_DEBUG`, and removes `CRAFT_SECURITY_KEY`. Sets `APP_ENV` from `CRAFT_ENVIRONMENT` (`dev` becomes `local`) and `APP_URL` from `PRIMARY_SITE_URL`;
 - **OAuth keys:** moves `oauth-private.key` and `oauth-public.key` into `storage/` if `CRAFT_STORAGE_PATH` pointed somewhere else, so Laravel Passport keeps accepting tokens issued by Craft 5;
 - **Laravel files:** creates the `artisan` CLI entrypoint, `bootstrap/app.php`, the `storage/framework/` folders, and Laravel’s default config files in `config/` (existing files are kept);
-- **Craft config:** moves Craft’s config files into `config/craft/`. In `general.php` (and `general.web.php`/`general.console.php`), rewrites paths based on `dirname(__DIR__)` or `CRAFT_BASE_PATH` to `base_path()` or `public_path()`, and removes the `omitScriptNameInUrls`, `pathParam`, and `enableTwigSandbox` settings;
+- **Craft config:** moves Craft’s config files into `config/craft/`. In `general.php` (and `general.web.php`/`general.console.php`), rewrites paths based on `dirname(__DIR__)` or `CRAFT_BASE_PATH` to `base_path()` or `public_path()`, and removes settings that no longer do anything in Craft 6 (such as `omitScriptNameInUrls`, `pathParam`, `enableTwigSandbox`, `csrfTokenName`, and `usePathInfo`). Moves settings that Craft 6 grouped into config objects, such as `maxGraphqlDepth` and `cpTrigger`, into fluent calls like `->gql(GqlConfig::create()->maxDepth(10))` (importing the config classes), in both fluent and array configs (including each environment of a multi-environment array);
 - **Project layout:** renames `translations/` to [`lang/`](https://laravel.com/docs/13.x/localization), moves `templates/` to `resources/views/` (asking first if it already exists), and renames the web root to `public/`;
 - **Entrypoints:** replaces `index.php`, and removes `bootstrap.php` and the `craft` CLI entrypoint (which is re-created the first time you publish vendor assets);
 - **`.gitignore`:** adds `/public/vendor/craft`, `/public/storage`, and `/storage/*.key`.
@@ -55,6 +55,8 @@ Finally, the tool lists the follow-up actions that apply to your project, such a
 - Laravel disks to add to `config/filesystems.php`, based on your Craft filesystems;
 - The Laravel mailer that replaces your email transport;
 - Settings and paths the tool couldn’t update safely;
+- Settings that only `craftcms/yii2-adapter` still reads, such as `devMode`, `securityKey`, `trustedHosts`, and `userSessionDuration`, and what replaces each one;
+- Renamed settings the tool couldn’t move into config objects, such as ones set inside `->when()` callbacks, `->merge()` arrays, or with dynamic keys;
 - General config settings that moved into Laravel config (`timezone`, `defaultCookieDomain`, `blowfishHashCost`, `phpSessionName`, `systemMessageTemplate`, `elevatedSessionDuration`, and `testToEmailAddress`), and where each one goes now;
 - References to the renamed `CRAFT_DB_*`, `CRAFT_DEV_MODE`, and `CRAFT_SECURITY_KEY` variables in config files, `.github/`, `docker-compose*.yml`, `Dockerfile*`, `.platform*`, `fly.toml`, and `render.yaml`;
 - Multi-environment config arrays, app-type config files, `db.php`, Yii components and modules in `app.php`, URL rules in `routes.php`, and custom HTMLPurifier configs;

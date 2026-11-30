@@ -78,6 +78,7 @@ class RevampCommand extends Command
             new Steps\MoveConfigDirectory,
             new Steps\PublishLaravelConfig,
             new Steps\UpdateGeneralConfig,
+            new Steps\MoveSettingsIntoConfigObjects,
             new Steps\RenameTranslations,
             new Steps\MoveTemplates,
             new Steps\RenamePublicPath,

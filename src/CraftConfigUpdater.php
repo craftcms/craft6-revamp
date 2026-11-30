@@ -2,6 +2,8 @@
 
 namespace CraftCms\Revamp;
 
+use ParseError;
+
 /**
  * Updates Craft config files after they move into config/craft/.
  */
@@ -9,8 +11,27 @@ class CraftConfigUpdater
 {
     /**
      * General config settings that no longer do anything in Craft 6, and log deprecations when set.
+     * Only craftcms/yii2-adapter’s `craft\config\GeneralConfig` still accepts them.
      */
-    const REMOVED_SETTINGS = ['omitScriptNameInUrls', 'pathParam', 'enableTwigSandbox'];
+    const REMOVED_SETTINGS = [
+        'omitScriptNameInUrls',
+        'pathParam',
+        'enableTwigSandbox',
+        'asyncCsrfInputs',
+        'csrfTokenName',
+        'disableGraphqlTransformDirective',
+        'enableBasicHttpAuth',
+        'enableCsrfCookie',
+        'maxCachedCloudImageSize',
+        'previewIframeResizerOptions',
+        'purgeStaleUserSessionDuration',
+        'rasterizeSvgThumbs',
+        'requireMatchingUserAgentForSession',
+        'requireUserAgentAndIpForSession',
+        'useFileLocks',
+        'useIframeResizer',
+        'usePathInfo',
+    ];
 
     /**
      * General config settings that Craft 6 removed or moved into Laravel config, and where each one goes now.
@@ -24,6 +45,36 @@ class CraftConfigUpdater
         'systemMessageTemplate' => 'the HTML email template in Settings → Email',
         'elevatedSessionDuration' => '<options=bold>password_timeout</> in config/auth.php (the default is now 3 hours)',
         'testToEmailAddress' => '<options=bold>Mail::alwaysTo()</> in a service provider, or the <options=bold>log</> mailer',
+        'devMode' => 'the <options=bold>APP_DEBUG</> environment variable',
+        'securityKey' => 'the <options=bold>APP_KEY</> environment variable',
+        'userSessionDuration' => '<options=bold>lifetime</> in config/session.php (in minutes), or the <options=bold>SESSION_LIFETIME</> environment variable',
+        'useSecureCookies' => 'the <options=bold>secure</> key in config/session.php, or the <options=bold>SESSION_SECURE_COOKIE</> environment variable',
+        'sameSiteCookieValue' => 'the <options=bold>same_site</> key in config/session.php, or the <options=bold>SESSION_SAME_SITE</> environment variable',
+        'rememberedUserSessionDuration' => '<options=bold>guards.craft.remember</> in config/auth.php (in minutes)',
+        'verificationCodeDuration' => '<options=bold>passwords.craft.expire</> in config/auth.php (in minutes)',
+        'trustedHosts' => 'Laravel’s trusted proxies (<options=bold>$middleware->trustProxies()</> in bootstrap/app.php)',
+        'ipHeaders' => 'Laravel’s trusted proxies (<options=bold>$middleware->trustProxies()</> in bootstrap/app.php)',
+        'secureHeaders' => 'Laravel’s trusted proxies (<options=bold>$middleware->trustProxies()</> in bootstrap/app.php)',
+        'secureProtocolHeaders' => 'Laravel’s trusted proxies (<options=bold>$middleware->trustProxies()</> in bootstrap/app.php)',
+        'enableCsrfProtection' => '<options=bold>$middleware->preventRequestForgery(except: [...])</> in bootstrap/app.php to exclude routes from CSRF protection',
+        'isSystemLive' => 'Laravel maintenance mode (<options=bold>artisan down</> and <options=bold>artisan up</>)',
+        'generateTransformsBeforePageLoad' => '<options=bold>generate_transforms_before_page_load</> in the <options=bold>asset_transformer</> config of each disk in config/filesystems.php',
+        'errorTemplatePrefix' => 'an <options=bold>errors/</> folder in your templates, such as errors/404.twig',
+        'allowedGraphqlOrigins' => 'the <options=bold>paths</> and <options=bold>allowed_origins</> keys in config/cors.php',
+        'permissionsPolicyHeader' => 'a middleware that adds the <options=bold>Permissions-Policy</> header',
+        'allowSimilarTags' => 'entries, since tags are deprecated (convert tag groups with <options=bold>php craft entrify/tags</> on Craft 5)',
+    ];
+
+    /**
+     * General config settings that still work, but only through craftcms/yii2-adapter, and what each one affects.
+     * These are only flagged, since the project may still rely on them.
+     */
+    const ADAPTER_SETTINGS = [
+        'resourceBasePath' => 'control panel resources published through craftcms/yii2-adapter',
+        'resourceBaseUrl' => 'control panel resources published through craftcms/yii2-adapter',
+        'buildId' => 'asset bundles published through craftcms/yii2-adapter',
+        'defaultFileMode' => 'files written through craftcms/yii2-adapter. Set <options=bold>permissions</> in a local disk’s config in config/filesystems.php for the rest',
+        'sendContentLengthHeader' => 'template responses rendered through craftcms/yii2-adapter',
     ];
 
     /**
@@ -96,6 +147,8 @@ REGEX;
                 "/^$comment\h*->$setting\h*$args\h*(?:\/\/[^\n]*)?\n/m" => '',
                 // `->setting(...);` ending the chain on its own line
                 "/^$comment(\h*)->$setting\h*$args\h*;/m" => '$1;',
+                // `->setting(...)` starting a line the chain continues on, keeping the line's indentation
+                "/^$comment(\\h*)->$setting\\h*$args\\h*(?=->)/m" => '$1',
                 // `->setting(...)` chained inline
                 "/\h*->$setting\h*$args/" => '',
                 // `'setting' => value,` on its own line, along with the comment line right above it
@@ -137,12 +190,17 @@ REGEX;
      */
     public function movedSettings(string $contents): array
     {
-        $code = self::stripComments($contents);
+        return $this->setSettings(array_keys(self::MOVED_SETTINGS), $contents);
+    }
 
-        return array_values(array_filter(
-            array_keys(self::MOVED_SETTINGS),
-            fn (string $setting) => preg_match("/->\\s*$setting\\s*\\(|(['\"])$setting\\1\\s*=>/", $code),
-        ));
+    /**
+     * Returns the settings that only work through craftcms/yii2-adapter that are set in the contents.
+     *
+     * @return string[]
+     */
+    public function adapterSettings(string $contents): array
+    {
+        return $this->setSettings(array_keys(self::ADAPTER_SETTINGS), $contents);
     }
 
     /**
@@ -175,6 +233,36 @@ REGEX;
         }
 
         return false;
+    }
+
+    /**
+     * Returns whether the contents parse on the PHP version this tool runs on.
+     */
+    public static function isValidPhp(string $contents): bool
+    {
+        try {
+            token_get_all($contents, TOKEN_PARSE);
+        } catch (ParseError) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Returns the settings that are set in the contents, in either the fluent `->setting()` or the `'setting' => value` form.
+     *
+     * @param  string[]  $settings
+     * @return string[]
+     */
+    private function setSettings(array $settings, string $contents): array
+    {
+        $code = self::stripComments($contents);
+
+        return array_values(array_filter(
+            $settings,
+            fn (string $setting) => preg_match("/->\\s*$setting\\s*\\(|(['\"])$setting\\1\\s*=>/", $code),
+        ));
     }
 
     public static function stripComments(string $contents): string
