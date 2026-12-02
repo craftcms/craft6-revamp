@@ -154,9 +154,11 @@ YAML,
         self::assertSame(<<<'PHP'
 <?php
 
+use CraftCms\Cms\Config\AssetsConfig;
+
 return GeneralConfig::create()
     // PHP 8.4 syntax, which Craft 6 projects can use even when this tool runs on PHP 8.2
-    ->maxUploadFileSize(new ArrayObject([1])->count())
+    ->assets(AssetsConfig::create()->maxUploadFileSize(new ArrayObject([1])->count()))
     ->aliases([
         '@webroot' => public_path(),
     ])
@@ -171,7 +173,7 @@ PHP, file_get_contents("{$this->projectPath}/config/craft/general.php"));
 
         $composerJson = json_decode(file_get_contents("{$this->projectPath}/composer.json"), true);
 
-        self::assertSame('^6.0.0-beta.1', $composerJson['require']['craftcms/cms']);
+        self::assertSame('^6.0.0-beta.3', $composerJson['require']['craftcms/cms']);
         self::assertSame('*', $composerJson['require']['craftcms/yii2-adapter']);
         self::assertArrayNotHasKey('vlucas/phpdotenv', $composerJson['require']);
         self::assertArrayNotHasKey('config', $composerJson);
@@ -250,12 +252,13 @@ return [
         'enableTwigSandbox' => true,
         // blowfishHashCost is set in .env
         'timezone' => 'Europe/Brussels',
+        'maxGraphqlDepth' => 10,
         'aliases' => ['@libs' => CRAFT_VENDOR_PATH . '/libs'],
     ],
 ];
 
 PHP);
-        file_put_contents("{$this->projectPath}/config/general.web.php", "<?php return GeneralConfig::create()->pathParam(App::env(strtoupper('p')) ?: 'p')->testToEmailAddress('dev@example.com');\n");
+        file_put_contents("{$this->projectPath}/config/general.web.php", "<?php return GeneralConfig::create()->pathParam(App::env(strtoupper('p')) ?: 'p')->testToEmailAddress('dev@example.com')->merge(['queueName' => 'craft'])->useFileLocks(false)->devMode()->buildId('1');\n");
         file_put_contents("{$this->projectPath}/config/db.php", "<?php return ['tablePrefix' => App::env('CRAFT_DB_TABLE_PREFIX'), 'server' => App::env('CRAFT_DB_SERVER')];\n");
         mkdir("{$this->projectPath}/.github/workflows", recursive: true);
         file_put_contents("{$this->projectPath}/.github/workflows/deploy.yml", "env:\n  CRAFT_DEV_MODE: false\n  CRAFT_SECURITY_KEY: \${{ secrets.KEY }}\n  CRAFT_DB_DRIVER: mysql\n");
@@ -304,7 +307,15 @@ YAML);
         self::assertStringContainsString('Move timezone out of config/craft/general.php, since Craft 6 no longer reads it. Use the timezone key in config/app.php', $display);
         self::assertStringContainsString('Move testToEmailAddress out of config/craft/general.web.php, since Craft 6 no longer reads it. Use Mail::alwaysTo()', $display);
         self::assertStringNotContainsString('Move blowfishHashCost', $display);
+        self::assertStringContainsString('Move devMode out of config/craft/general.web.php, since Craft 6 no longer reads it. Use the APP_DEBUG environment variable instead', $display);
+        self::assertStringContainsString('Remove buildId from config/craft/general.web.php before you remove craftcms/yii2-adapter', $display);
+        self::assertStringNotContainsString('useFileLocks', file_get_contents("{$this->projectPath}/config/craft/general.web.php"));
         self::assertStringContainsString("'timezone' => 'Europe/Brussels'", file_get_contents("{$this->projectPath}/config/craft/general.php"));
+
+        // Renamed settings move into config objects, unless they're set somewhere the tool can't rewrite
+        self::assertStringContainsString("use CraftCms\\Cms\\Config\\GqlConfig;\n", file_get_contents("{$this->projectPath}/config/craft/general.php"));
+        self::assertStringContainsString("'gql' => GqlConfig::create()->maxDepth(10),", file_get_contents("{$this->projectPath}/config/craft/general.php"));
+        self::assertStringContainsString('Move queueName (now queue.name) in config/craft/general.web.php into config objects. The old names still work, but log deprecation warnings. For example, replace queueName with ->queue(\\CraftCms\\Cms\\Config\\QueueConfig::create()->name(…))', $display);
 
         // Renamed environment variables are flagged in each file outside .env
         self::assertStringContainsString('.github/workflows/deploy.yml: CRAFT_DB_DRIVER → DB_CONNECTION, CRAFT_DEV_MODE → APP_DEBUG, CRAFT_SECURITY_KEY (remove it; Laravel uses APP_KEY)', $display);
@@ -315,9 +326,10 @@ YAML);
         // Next steps keep the same order, whether a check, a step, or an advisor added them
         $nextSteps = substr($display, strpos($display, 'Next steps'));
         $positions = array_map(fn (string $step) => strpos($nextSteps, $step), [
-            'Add loginPath',
+            'Add routing.loginPath',
             'Update the paths in config/craft/general.php',
             'Remove pathParam',
+            'Move queueName',
             'Replace the multi-environment config arrays',
             'restore the Craft 5 project and run php craft entrify',
             'set MAIL_MAILER=smtp',

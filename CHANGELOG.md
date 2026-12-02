@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- The command now requires `craftcms/cms` `^6.0.0-beta.1`.
+- The command now requires `craftcms/cms` `^6.0.0-beta.3`.
+- The command now moves general config settings that Craft 6 grouped into config objects (such as `maxGraphqlDepth`, `cpTrigger`, and `defaultCpLanguage`) into `->gql()`, `->routing()`, `->cp()`, and the other config object calls. Settings it can’t move safely are listed as next steps.
+- The command now removes general config settings that no longer do anything in Craft 6 (such as `csrfTokenName`, `usePathInfo`, and `useFileLocks`), and flags the ones that only `craftcms/yii2-adapter` still reads (such as `devMode`, `securityKey`, `trustedHosts`, and `resourceBasePath`), with what replaces each one.
 - The email transport next step now mentions that projects using `yii2-adapter` can set `MAIL_MAILER=craft-transport` in `.env`.
 
 ## 1.3.1 - 2026-10-29
