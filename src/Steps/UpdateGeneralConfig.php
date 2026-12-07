@@ -2,18 +2,18 @@
 
 namespace CraftCms\Revamp\Steps;
 
+use CraftCms\Revamp\ConfigObjectUpdater;
 use CraftCms\Revamp\CraftConfigUpdater;
 use CraftCms\Revamp\NextStepSection;
 use CraftCms\Revamp\Project;
 use Laravel\Prompts\Support\Logger;
-use ParseError;
 
 /**
  * Rewrites paths that pointed into the project root, and removes settings that Craft 6 dropped.
  */
 class UpdateGeneralConfig implements Step
 {
-    private const FILES = ['general.php', 'general.web.php', 'general.console.php'];
+    public const FILES = ['general.php', 'general.web.php', 'general.console.php'];
 
     public function label(Project $project): string
     {
@@ -29,13 +29,14 @@ class UpdateGeneralConfig implements Step
     {
         $generalConfigPath = $project->path('config/craft/general.php');
         if (file_exists($generalConfigPath) && ! preg_match('/\bloginPath\b/', CraftConfigUpdater::stripComments(file_get_contents($generalConfigPath)))) {
-            $project->suggest(NextStepSection::GeneralConfig, 'Add <options=bold>loginPath</> to config/craft/general.php if you have a front-end login form');
+            $project->suggest(NextStepSection::GeneralConfig, 'Add <options=bold>routing.loginPath</> to config/craft/general.php if you have a front-end login form, with <options=bold>'.ConfigObjectUpdater::example('loginPath').'</>');
         }
 
         $updater = new CraftConfigUpdater($project->originalPublicPath, $project->targetPublicPath());
         $unresolvedPathFiles = [];
         $remainingSettings = [];
         $movedSettings = [];
+        $adapterSettings = [];
 
         foreach ($this->files($project) as $file) {
             $filePath = $project->path("config/craft/$file");
@@ -45,7 +46,7 @@ class UpdateGeneralConfig implements Step
 
             // Never write a file we broke. The tool may run on an older PHP than the project (e.g. on the host
             // with DDEV), so only check files that parse on this PHP to begin with.
-            if ($contents !== $original && $this->isValidPhp($original) && ! $this->isValidPhp($contents)) {
+            if ($contents !== $original && CraftConfigUpdater::isValidPhp($original) && ! CraftConfigUpdater::isValidPhp($contents)) {
                 $logger->warning("config/craft/$file couldn’t be updated safely, so it was left as-is.");
                 $contents = $original;
                 $pathCount = 0;
@@ -70,6 +71,10 @@ class UpdateGeneralConfig implements Step
 
             foreach ($updater->movedSettings($contents) as $setting) {
                 $movedSettings[$setting][] = "config/craft/$file";
+            }
+
+            foreach ($updater->adapterSettings($contents) as $setting) {
+                $adapterSettings[$setting][] = "config/craft/$file";
             }
 
             $remaining = $updater->remainingSettings($contents);
@@ -98,6 +103,15 @@ class UpdateGeneralConfig implements Step
             ));
         }
 
+        foreach ($adapterSettings as $setting => $files) {
+            $project->suggest(NextStepSection::GeneralConfig, sprintf(
+                'Remove <options=bold>%s</> from %s before you remove craftcms/yii2-adapter or switch to <options=bold>CraftCms\\Cms\\Config\\GeneralConfig</>. It only affects %s',
+                $setting,
+                implode(', ', $files),
+                CraftConfigUpdater::ADAPTER_SETTINGS[$setting],
+            ));
+        }
+
         foreach ($remainingSettings as $file => $settings) {
             $project->suggest(NextStepSection::GeneralConfig, sprintf(
                 'Remove <options=bold>%s</> from %s. %s no longer supported in Craft 6',
@@ -117,16 +131,5 @@ class UpdateGeneralConfig implements Step
             self::FILES,
             fn (string $file) => file_exists($project->path("config/craft/$file")),
         ));
-    }
-
-    private function isValidPhp(string $contents): bool
-    {
-        try {
-            token_get_all($contents, TOKEN_PARSE);
-        } catch (ParseError) {
-            return false;
-        }
-
-        return true;
     }
 }
